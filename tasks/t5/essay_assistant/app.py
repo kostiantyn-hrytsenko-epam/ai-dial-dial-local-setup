@@ -26,36 +26,36 @@ class EssayAssistantApplication(ChatCompletion):
     async def chat_completion(
             self, request: Request, response: Response
     ) -> None:
-        #TODO:
-        # Create the AsyncDial:
-        #   - `base_url="http://localhost:8080"` (we will use Core that is hosted locally)
-        #   - `api_key="dial_api_key"` (why `dial_api_key` you can find it in core/config.json -> keys.
-        #       Additionally you can change api_key but don't forget to change it in core/config.json and
-        #       docker-compose.yml for chat service)
-        #   - `api_version="2025-01-01-preview"`
-
-        client: AsyncDial = None
-
-        #TODO:
-        # 1. Create self-closable choice where we return response (you can find this code in echo app)
-        #    (you need to call `response.create_single_choice()`
-        # 2. Assign to `chunks` the call to client chat completions (await client.chat.completions.create) with such parameters:
-        #   - deployment_name="gpt-4o"
-        #   - stream=True
-        #   - messages=[{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": request.messages[-1].content }]
-        # 3. Make async loop through `chunks` (async for chunk in chunks) and:
-        #   -> if `chunk` has `choices` (chunk.choices):
-        #   -> Get its `delta` (chunk.choices[0].delta) and assign to `delta`
-        #   -> if delta is not None and has `content` (delta.content):
-        #   -> Append delta content to choice (choice.append_content(delta.content))
-
+        # Create the AsyncDial client with local Core configuration
+        client: AsyncDial = AsyncDial(
+            base_url="http://localhost:8080",
+            api_key="dial_api_key",
+            api_version="2025-01-01-preview"
+        )        # Create self-closable choice for streaming response
+        with response.create_single_choice() as choice:
+            # Call client chat completions with streaming enabled
+            chunks = await client.chat.completions.create(
+                deployment_name="gpt-4o",
+                stream=True,
+                messages=[
+                    {"role": "system", "content": SYSTEM_PROMPT},
+                    {"role": "user", "content": request.messages[-1].content}
+                ]
+            )
+            
+            # Stream the response chunks
+            async for chunk in chunks:
+                if chunk.choices:
+                    delta = chunk.choices[0].delta
+                    if delta is not None and delta.content:
+                        choice.append_content(delta.content)
 
 app: DIALApp = DIALApp()
-#TODO:
-# - add chat completion to `app`:
-#       - use method `add_chat_completion`
-#       - deployment_name is `essay-assistant`
-#       - impl is `EssayAssistantApplication()`
+# Add chat completion to the DIAL app
+app.add_chat_completion(
+    deployment_name="essay-assistant",
+    impl=EssayAssistantApplication()
+)
 
 
 if __name__ == "__main__":
